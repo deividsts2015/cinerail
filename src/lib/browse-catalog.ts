@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import type { Shelf } from "@/data/catalog";
+import type { Kind, Shelf } from "@/data/catalog";
 
 const SHELVES: Shelf[] = ["movie", "tv", "anime", "dorama"];
 
@@ -11,9 +11,28 @@ function parseInput(input: unknown) {
   return { shelf, page, q };
 }
 
+function parseTitle(input: unknown) {
+  const raw = (input ?? {}) as { kind?: string; id?: string };
+  const kind: Kind = raw.kind === "series" ? "series" : "movie";
+  const id = String(raw.id ?? "").trim().slice(0, 32);
+  return { kind, id: /^(tt\d+|\d+)$/i.test(id) ? id : kind === "movie" ? "550" : "1" };
+}
+
 export const browseCatalog = createServerFn({ method: "GET" })
   .validator(parseInput)
   .handler(async ({ data }) => {
     const { fetchCatalog } = await import("./catalog.server");
     return fetchCatalog(data);
+  });
+
+export const loadHome = createServerFn({ method: "GET" }).handler(async () => {
+  const { fetchHome } = await import("./catalog.server");
+  return fetchHome();
+});
+
+export const loadTitle = createServerFn({ method: "GET" })
+  .validator(parseTitle)
+  .handler(async ({ data }) => {
+    const { findTitle } = await import("./catalog.server");
+    return findTitle(data.kind, data.id);
   });

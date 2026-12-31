@@ -14,7 +14,7 @@ export const Route = createRootRoute({
       {
         name: "description",
         content:
-          "Sala para assistir filmes e séries no player da EmbedMovies, pelo ID do TMDB. A sessão abre com Clube da Luta.",
+          "Filmes, séries, animes e doramas. Escolhe um cartaz e a sala abre em seguida.",
       },
       { name: "theme-color", content: "#0c0b09" },
     ],

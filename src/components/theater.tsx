@@ -1,0 +1,137 @@
+import { useEffect, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft, Play } from "lucide-react";
+import type { Title } from "@/data/catalog";
+import { sessionUrl } from "@/lib/embed";
+
+function range(count: number) {
+  return Array.from({ length: count }, (_, index) => index + 1);
+}
+
+export function Theater({
+  title,
+  season = 1,
+  episode = 1,
+  onPick,
+}: {
+  title: Title;
+  season?: number;
+  episode?: number;
+  onPick?: (season: number, episode: number) => void;
+}) {
+  const [armed, setArmed] = useState(false);
+  const [episodeSpan, setEpisodeSpan] = useState(12);
+  const seasons = Math.min(20, Math.max(title.seasonCount || 1, season, 1));
+  const episodes = Math.min(36, Math.max(episodeSpan, episode));
+  const url = sessionUrl(title, title.kind === "series" ? season : 1, title.kind === "series" ? episode : 1);
+  const wash = title.backdrop || title.poster;
+
+  useEffect(() => {
+    setArmed(false);
+    setEpisodeSpan(12);
+  }, [title.id]);
+
+  useEffect(() => {
+    document.title = `${title.title} · CineRail`;
+  }, [title.title]);
+
+  return (
+    <main className="flex min-h-dvh flex-col bg-bg text-fg">
+      <header className="flex items-center gap-3 px-4 py-3">
+        <Link
+          to="/"
+          className="grid size-11 shrink-0 place-items-center rounded-full bg-surface text-fg ring-1 ring-line"
+          aria-label="Voltar ao catálogo"
+        >
+          <ArrowLeft className="size-5" />
+        </Link>
+        <div className="min-w-0">
+          <p className="truncate font-display text-2xl leading-none tracking-tight">{title.title}</p>
+          <p className="mt-1 truncate text-sm text-muted">
+            {[title.original !== title.title ? title.original : "", title.year || "", title.badge !== "Filme" ? title.badge : ""]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        </div>
+      </header>
+
+      <div className="relative min-h-0 flex-1">
+        {armed ? (
+          <iframe
+            key={url}
+            src={url}
+            title={`Player de ${title.title}`}
+            className="absolute inset-0 h-full w-full border-0"
+            allow="autoplay; fullscreen"
+            allowFullScreen
+          />
+        ) : (
+          <button type="button" onClick={() => setArmed(true)} className="absolute inset-0">
+            {wash ? <img src={wash} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
+            <span className="absolute inset-0 bg-bg/55" />
+            <span className="relative grid h-full place-items-center">
+              <span className="grid size-20 place-items-center rounded-full bg-accent text-accent-ink">
+                <Play className="size-8 fill-current" aria-hidden="true" />
+              </span>
+              <span className="sr-only">Assistir {title.title}</span>
+            </span>
+          </button>
+        )}
+      </div>
+
+      {title.kind === "series" && onPick ? (
+        <div className="space-y-4 border-t border-line px-4 py-4">
+          <ChipRow label="Temporada" values={range(seasons)} current={season} onPick={(value) => onPick(value, 1)} />
+          <ChipRow
+            label="Episódio"
+            values={range(episodes)}
+            current={episode}
+            onPick={(value) => onPick(season, value)}
+          />
+          {episodes < 36 ? (
+            <button
+              type="button"
+              onClick={() => setEpisodeSpan((value) => Math.min(36, value + 12))}
+              className="h-11 rounded-full px-4 text-sm font-medium text-muted"
+            >
+              Mais episódios
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </main>
+  );
+}
+
+function ChipRow({
+  label,
+  values,
+  current,
+  onPick,
+}: {
+  label: string;
+  values: number[];
+  current: number;
+  onPick: (value: number) => void;
+}) {
+  return (
+    <div>
+      <p className="text-xs font-medium text-muted">{label}</p>
+      <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto pb-1">
+        {values.map((value) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => onPick(value)}
+            aria-pressed={value === current}
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-sm font-semibold ${
+              value === current ? "bg-accent text-accent-ink" : "bg-surface text-fg ring-1 ring-line"
+            }`}
+          >
+            {value}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

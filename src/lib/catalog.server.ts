@@ -1,4 +1,12 @@
-import type { CatalogPage, Kind, Shelf, Title } from "@/data/catalog";
+import {
+  INITIAL_TITLE,
+  type CatalogPage,
+  type HomeCatalog,
+  type Kind,
+  type Shelf,
+  type Title,
+  sameTitle,
+} from "@/data/catalog";
 import { embedUrl, safeEmbed } from "@/lib/embed";
 
 const UPSTREAM = "https://embedmovies.org/inc/Ajax.php";
@@ -12,12 +20,16 @@ type RawItem = {
   id?: number | string;
   tmdb_id?: number | string;
   imdb_id?: string;
+  is_adult?: boolean;
   is_anime?: boolean;
   is_dorama?: boolean;
   title?: Lang;
   excerpt?: Lang;
   release_date?: string;
   vote_average?: number;
+  vote_count?: number;
+  popularity?: number;
+  season_count?: number;
   images?: { poster?: string; backdrop?: string };
   embed?: string;
   external_ids?: { tmdb?: number | string; imdb?: string };
@@ -33,10 +45,11 @@ type RawPage = {
 
 const cache = new Map<string, { at: number; value: CatalogPage }>();
 const TTL = 10 * 60 * 1000;
+const EMPTY: CatalogPage = { items: [], page: 1, totalPages: 1, total: 0 };
 
 function text(bag: Lang) {
   if (!bag) return "";
-  return bag.pt || bag["pt-BR"] || bag.en || Object.values(bag).find((v) => v?.trim()) || "";
+  return bag.pt || bag["pt-BR"] || bag.en || Object.values(bag).find((value) => value?.trim()) || "";
 }
 
 function image(base: string, path: string | undefined) {
@@ -50,39 +63,68 @@ function kindFor(raw: RawItem, shelf: Shelf): Kind {
   return shelf === "movie" ? "movie" : "series";
 }
 
-function badgeFor(raw: RawItem, shelf: Shelf, searching: boolean) {
+function badgeFor(raw: RawItem, shelf: Shelf, searching: boolean, kind: Kind) {
   if (raw.is_anime) return "Anime";
   if (raw.is_dorama) return "Dorama";
-  const kind = kindFor(raw, shelf);
   if (!searching && shelf === "anime" && kind === "series") return "Anime";
   if (!searching && shelf === "dorama" && kind === "series") return "Dorama";
   return kind === "movie" ? "Filme" : "Série";
 }
 
 function mapItem(raw: RawItem, shelf: Shelf, searching: boolean): Title | null {
+  if (raw.is_adult) return null;
   const kind = kindFor(raw, shelf);
-  const tmdb = raw.external_ids?.tmdb ?? raw.tmdb_id;
-  const imdb = raw.external_ids?.imdb ?? raw.imdb_id;
-  const id = String((kind === "movie" ? imdb || tmdb : tmdb || imdb) ?? raw.id ?? "").trim();
+  const tmdb = String(raw.external_ids?.tmdb ?? raw.tmdb_id ?? "").trim();
+  const imdb = String(raw.external_ids?.imdb ?? raw.imdb_id ?? "").trim();
+  const id = (kind === "movie" ? imdb || tmdb : tmdb || imdb || String(raw.id ?? "")).trim();
   if (!id) return null;
-  const title = text(raw.title) || `Título ${id}`;
+  const title = text(raw.title) || "Sem título";
   const original = raw.title?.en && raw.title.en !== title ? raw.title.en : title;
   const year = Number(String(raw.release_date || "").slice(0, 4)) || 0;
-  const badge = badgeFor(raw, shelf, searching);
+  const badge = badgeFor(raw, shelf, searching, kind);
   const backdrop = image(BACKDROP, raw.images?.backdrop);
   return {
     id,
+    tmdb,
+    imdb,
     kind,
     title,
     original,
     year,
     rating: Number(raw.vote_average) || 0,
-    genres: [badge],
-    blurb: text(raw.excerpt) || "Toque para abrir no player da EmbedMovies.",
+    genres: [],
+    blurb: text(raw.excerpt),
     poster: image(POSTER, raw.images?.poster),
     backdrop: backdrop || undefined,
-    embed: safeEmbed(raw.embed) ?? embedUrl(kind, id),
+    embed: safeEmbed(raw.embed) ?? embedUrl(kind, imdb || tmdb || id),
     badge,
+    seasonCount: Math.max(0, Math.floor(Number(raw.season_count) || 0)),
+    popularity: Number(raw.popularity) || 0,
+    voteCount: Number(raw.vote_count) || 0,
+  };
+}
+
+function fallbackTitle(kind: Kind, id: string): Title {
+  if (sameTitle(INITIAL_TITLE, id)) return INITIAL_TITLE;
+  const imdb = /^tt\d+$/i.test(id) ? id : "";
+  const tmdb = /^\d+$/.test(id) ? id : "";
+  return {
+    id,
+    tmdb,
+    imdb,
+    kind,
+    title: kind === "movie" ? "Filme" : "Série",
+    original: "",
+    year: 0,
+    rating: 0,
+    genres: [],
+    blurb: "",
+    poster: "",
+    embed: embedUrl(kind, id),
+    badge: kind === "movie" ? "Filme" : "Série",
+    seasonCount: kind === "series" ? 1 : 0,
+    popularity: 0,
+    voteCount: 0,
   };
 }
 
@@ -131,4 +173,54 @@ export async function fetchCatalog(input: { shelf: Shelf; page: number; q: strin
     if (oldest) cache.delete(oldest);
   }
   return value;
+}
+
+async function safePage(shelf: Shelf) {
+  try {
+    return await fetchCatalog({ shelf, page: 1, q: "" });
+  } catch {
+    return EMPTY;
+  }
+}
+
+export async function fetchHome(): Promise<HomeCatalog> {
+  const [movies, series, anime, dorama] = await Promise.all([
+    safePage("movie"),
+    safePage("tv"),
+    safePage("anime"),
+    safePage("dorama"),
+  ]);
+  const trending = [...movies.items].sort(
+    (a, b) => b.voteCount - a.voteCount || b.popularity - a.popularity || b.rating - a.rating,
+  );
+  return {
+    spotlight: trending.find((item) => item.backdrop) ?? trending[0] ?? INITIAL_TITLE,
+    trending: trending.slice(0, 16),
+    fresh: movies.items.slice(0, 16),
+    series: series.items.slice(0, 16),
+    anime: anime.items.slice(0, 16),
+    dorama: dorama.items.slice(0, 16),
+    totals: {
+      movie: movies.total,
+      tv: series.total,
+      anime: anime.total,
+      dorama: dorama.total,
+    },
+  };
+}
+
+export async function findTitle(kind: Kind, id: string): Promise<Title> {
+  if (sameTitle(INITIAL_TITLE, id) && kind === "movie") return INITIAL_TITLE;
+  try {
+    const page = await fetchCatalog({
+      shelf: kind === "movie" ? "movie" : "tv",
+      page: 1,
+      q: id,
+    });
+    const hit = page.items.find((item) => item.kind === kind && sameTitle(item, id));
+    if (hit) return hit;
+  } catch {
+    return fallbackTitle(kind, id);
+  }
+  return fallbackTitle(kind, id);
 }
