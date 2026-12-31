@@ -10,7 +10,7 @@ import {
   type Title,
 } from "@/data/catalog";
 
-type View = "home" | Shelf;
+type View = Shelf;
 
 function Poster({ src, title, className }: { src: string; title: string; className?: string }) {
   const [ok, setOk] = useState(Boolean(src));
@@ -74,22 +74,21 @@ function onShelf(item: Title, shelf: Shelf) {
 }
 
 export function CinemaHome({ initial }: { initial: HomeCatalog }) {
-  const [view, setView] = useState<View>("home");
+  const [view, setView] = useState<View>("movie");
   const [query, setQuery] = useState("");
   const [debounced, setDebounced] = useState("");
-  const [items, setItems] = useState<Title[]>([]);
-  const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [total, setTotal] = useState(0);
+  const [items, setItems] = useState<Title[]>(initial.items);
+  const [page, setPage] = useState(initial.page);
+  const [totalPages, setTotalPages] = useState(initial.totalPages);
+  const [total, setTotal] = useState(initial.total);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const sentinelRef = useRef<HTMLDivElement>(null);
   const gen = useRef(0);
   const busy = useRef(false);
-  const shelf: Shelf = view === "home" ? "movie" : view;
+  const shelf = view;
   const shelfLabel = SHELVES.find((item) => item.id === shelf)?.label ?? "Catálogo";
   const searching = Boolean(debounced);
-  const trendingSame = initial.trending.every((item, index) => item.id === initial.fresh[index]?.id);
 
   useEffect(() => {
     document.title = "CineRail";
@@ -101,18 +100,37 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
   }, [query]);
 
   useEffect(() => {
-    if (view === "home" && !searching) return;
+    if (view === "movie" && !searching) {
+      gen.current += 1;
+      setItems(initial.items);
+      setPage(initial.page);
+      setTotalPages(initial.totalPages);
+      setTotal(initial.total);
+      setLoading(false);
+      setError("");
+      return;
+    }
     const current = ++gen.current;
     setLoading(true);
     setError("");
-    browseCatalog({ data: { shelf, page: 1, q: debounced } })
-      .then((result) => {
+    const pages = searching ? [1] : [1, 2, 3];
+    Promise.all(pages.map((page) => browseCatalog({ data: { shelf, page, q: debounced } })))
+      .then((results) => {
         if (current !== gen.current) return;
-        const next = searching && view !== "home" ? result.items.filter((item) => onShelf(item, shelf)) : result.items;
+        const merged = results.flatMap((result) =>
+          searching ? result.items.filter((item) => onShelf(item, shelf)) : result.items,
+        );
+        const seen = new Set<string>();
+        const next = merged.filter((item) => {
+          if (seen.has(item.id)) return false;
+          seen.add(item.id);
+          return true;
+        });
+        const last = results[results.length - 1];
         setItems(next);
-        setPage(result.page);
-        setTotalPages(result.totalPages);
-        setTotal(searching && view !== "home" ? next.length : result.total);
+        setPage(last.page);
+        setTotalPages(last.totalPages);
+        setTotal(searching ? next.length : last.total);
       })
       .catch(() => {
         if (current !== gen.current) return;
@@ -125,7 +143,7 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
   }, [view, debounced, searching, shelf]);
 
   async function loadMore() {
-    if (busy.current || loading || view === "home" || searching || page >= totalPages) return;
+    if (busy.current || loading || searching || page >= totalPages) return;
     busy.current = true;
     const current = gen.current;
     try {
@@ -147,7 +165,7 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
 
   useEffect(() => {
     const node = sentinelRef.current;
-    if (!node || view === "home" || searching) return;
+    if (!node || searching) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) void loadMore();
@@ -156,23 +174,17 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [view, searching, page, totalPages, loading, shelf]);
-
-  function openShelf(next: Shelf) {
-    setView(next);
-    window.requestAnimationFrame(() => {
-      document.getElementById("cartaz")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
-  }
+  }, [searching, page, totalPages, loading, shelf]);
 
   const spotlight = initial.spotlight;
   const spotHref = titleHref(spotlight);
+  const shown = searching ? total : items.length;
 
   return (
     <div className="min-h-screen bg-bg text-fg">
       <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
-          <Link to="/" className="flex shrink-0 items-center gap-2" onClick={() => setView("home")}>
+          <Link to="/" className="flex shrink-0 items-center gap-2" onClick={() => setView("movie")}>
             <span className="grid size-10 place-items-center rounded-xl bg-accent text-accent-ink">
               <Clapperboard className="size-5" aria-hidden="true" />
             </span>
@@ -184,7 +196,7 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
               suppressHydrationWarning
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={view === "home" ? "Buscar no catálogo" : `Buscar em ${shelfLabel.toLowerCase()}`}
+              placeholder={`Buscar em ${shelfLabel.toLowerCase()}`}
               aria-label="Buscar no catálogo"
               className="h-11 w-full rounded-full border border-line bg-surface pr-11 pl-10 text-base text-fg outline-none placeholder:text-muted"
             />
@@ -204,104 +216,80 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
 
       <main id="cartaz" className="mx-auto max-w-6xl scroll-mt-24 px-4 pb-16">
         <div className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4">
-          <ShelfChip pressed={view === "home"} onClick={() => setView("home")}>
-            Início
-          </ShelfChip>
           {SHELVES.map((item) => (
             <ShelfChip key={item.id} pressed={view === item.id} onClick={() => setView(item.id)}>
-              {item.label}
+              {`${item.label} · ${formatCount(initial.totals[item.id])}`}
             </ShelfChip>
           ))}
         </div>
 
-        {view === "home" && !searching ? (
-          <>
-            <section className="relative mt-4 overflow-hidden rounded-3xl ring-1 ring-line">
-              {spotlight.backdrop || spotlight.poster ? (
-                <img
-                  src={spotlight.backdrop || spotlight.poster}
-                  alt=""
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-              ) : null}
-              <div className="absolute inset-0 bg-linear-to-t from-bg via-bg/75 to-bg/25" />
-              <div className="relative flex min-h-112 flex-col justify-end gap-6 p-4 sm:p-8 lg:flex-row lg:items-end">
-                <div className="hidden w-44 shrink-0 overflow-hidden rounded-2xl ring-1 ring-line lg:block">
-                  <Poster src={spotlight.poster} title={spotlight.title} className="aspect-2/3 w-full object-cover" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h1 className="font-display text-5xl leading-none tracking-tight text-balance sm:text-6xl">
-                    {spotlight.title}
-                  </h1>
-                  <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
-                    {spotlight.original !== spotlight.title ? <span>{spotlight.original}</span> : null}
-                    {spotlight.year ? <span>{spotlight.year}</span> : null}
-                    {spotlight.rating ? (
-                      <span className="inline-flex items-center gap-1 text-fg">
-                        <Star className="size-3.5 fill-accent text-accent" aria-hidden="true" />
-                        {spotlight.rating.toFixed(1)}
-                      </span>
-                    ) : null}
-                    {spotlight.genres.length ? <span>{spotlight.genres.join(" · ")}</span> : null}
-                    {spotlight.badge !== "Filme" ? <span>{spotlight.badge}</span> : null}
-                  </p>
-                  {spotlight.blurb ? (
-                    <p className="mt-3 line-clamp-3 max-w-2xl text-base text-fg/90">{spotlight.blurb}</p>
-                  ) : null}
-                  <Link
-                    {...spotHref}
-                    className="mt-5 inline-flex h-12 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-ink"
-                  >
-                    <Play className="size-4 fill-current" aria-hidden="true" />
-                    Assistir
-                  </Link>
-                </div>
-              </div>
-            </section>
-            <p className="mt-4 text-sm text-muted">
-              {formatCount(initial.totals.movie)} filmes · {formatCount(initial.totals.tv)} séries ·{" "}
-              {formatCount(initial.totals.anime)} animes · {formatCount(initial.totals.dorama)} doramas
-            </p>
-            {!trendingSame ? (
-              <Rail title="Em alta" items={initial.trending} onOpen={() => openShelf("movie")} />
-            ) : null}
-            <Rail title="Lançamentos" items={initial.fresh} onOpen={() => openShelf("movie")} />
-            <Rail title="Séries" items={initial.series} onOpen={() => openShelf("tv")} />
-            <Rail title="Animes" items={initial.anime} onOpen={() => openShelf("anime")} />
-            <Rail title="Doramas" items={initial.dorama} onOpen={() => openShelf("dorama")} />
-          </>
-        ) : (
-          <section className="mt-8">
-            <div className="flex items-baseline justify-between gap-3">
-              <h1 className="font-display text-4xl tracking-tight">
-                {searching ? `Busca por “${debounced}”` : shelfLabel}
+        <section className="relative mt-4 overflow-hidden rounded-3xl ring-1 ring-line">
+          {spotlight.backdrop || spotlight.poster ? (
+            <img src={spotlight.backdrop || spotlight.poster} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          ) : null}
+          <div className="absolute inset-0 bg-linear-to-t from-bg via-bg/80 to-bg/30" />
+          <div className="relative flex flex-col justify-end gap-4 p-4 sm:flex-row sm:items-end sm:p-6">
+            <div className="hidden w-28 shrink-0 overflow-hidden rounded-2xl ring-1 ring-line sm:block">
+              <Poster src={spotlight.poster} title={spotlight.title} className="aspect-2/3 w-full object-cover" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h1 className="font-display text-4xl leading-none tracking-tight text-balance sm:text-5xl">
+                {spotlight.title}
               </h1>
-              <p className="text-sm text-muted">
-                {loading && !items.length ? "…" : `${formatCount(total)} ${searching ? "nesta busca" : shelfLabel.toLowerCase()}`}
+              <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+                {spotlight.original !== spotlight.title ? <span>{spotlight.original}</span> : null}
+                {spotlight.year ? <span>{spotlight.year}</span> : null}
+                {spotlight.rating ? (
+                  <span className="inline-flex items-center gap-1 text-fg">
+                    <Star className="size-3.5 fill-accent text-accent" aria-hidden="true" />
+                    {spotlight.rating.toFixed(1)}
+                  </span>
+                ) : null}
               </p>
+              {spotlight.blurb ? <p className="mt-3 line-clamp-2 max-w-2xl text-base text-fg/90">{spotlight.blurb}</p> : null}
+              <Link
+                {...spotHref}
+                className="mt-4 inline-flex h-12 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-ink"
+              >
+                <Play className="size-4 fill-current" aria-hidden="true" />
+                Assistir
+              </Link>
             </div>
-            {searching && view !== "home" && !loading && items.length === 0 && !error ? (
-              <p className="mt-3 text-sm text-muted">
-                Nada em {shelfLabel.toLowerCase()}.{" "}
-                <button type="button" onClick={() => setView("home")} className="font-medium text-fg">
-                  Buscar em tudo
-                </button>
-              </p>
-            ) : null}
-            {error ? <p className="mt-3 text-sm text-accent">{error}</p> : null}
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-              {items.map((item) => (
-                <TitleCard key={`${item.kind}-${item.id}`} item={item} showBadge={searching} />
-              ))}
-              {loading
-                ? Array.from({ length: 6 }, (_, index) => (
-                    <div key={index} className="aspect-2/3 animate-pulse rounded-2xl bg-surface" />
-                  ))
-                : null}
-            </div>
-            {!searching && view !== "home" ? <div ref={sentinelRef} className="h-8" /> : null}
-          </section>
-        )}
+          </div>
+        </section>
+
+        <section className="mt-8">
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="font-display text-3xl tracking-tight">
+              {searching ? `Busca por “${debounced}”` : shelfLabel}
+            </h2>
+            <p className="text-sm text-muted">
+              {loading && !items.length
+                ? "…"
+                : searching
+                  ? `${formatCount(shown)} nesta busca`
+                  : `${formatCount(shown)} de ${formatCount(total)}`}
+            </p>
+          </div>
+          {searching && !loading && items.length === 0 && !error ? (
+            <p className="mt-3 text-sm text-muted">Nada em {shelfLabel.toLowerCase()} com esse nome.</p>
+          ) : null}
+          {error ? <p className="mt-3 text-sm text-accent">{error}</p> : null}
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {items.map((item) => (
+              <TitleCard key={`${item.kind}-${item.id}`} item={item} showBadge={searching} />
+            ))}
+            {loading
+              ? Array.from({ length: 6 }, (_, index) => (
+                  <div key={index} className="aspect-2/3 animate-pulse rounded-2xl bg-surface" />
+                ))
+              : null}
+          </div>
+          {!searching ? <div ref={sentinelRef} className="h-8" /> : null}
+          {!searching && page >= totalPages && items.length ? (
+            <p className="text-sm text-muted">Fim do catálogo.</p>
+          ) : null}
+        </section>
       </main>
 
       <footer className="border-t border-line">
@@ -333,26 +321,5 @@ function ShelfChip({
     >
       {children}
     </button>
-  );
-}
-
-function Rail({ title, items, onOpen }: { title: string; items: Title[]; onOpen: () => void }) {
-  if (!items.length) return null;
-  return (
-    <section className="mt-10">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="font-display text-3xl tracking-tight">{title}</h2>
-        <button type="button" onClick={onOpen} className="text-sm font-medium text-muted">
-          Ver tudo
-        </button>
-      </div>
-      <div className="no-scrollbar -mx-4 mt-4 flex gap-3 overflow-x-auto px-4 pb-2">
-        {items.map((item) => (
-          <div key={`${title}-${item.id}`} className="w-32 shrink-0 sm:w-36">
-            <TitleCard item={item} />
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }

@@ -51,11 +51,10 @@ export type CatalogPage = {
 
 export type HomeCatalog = {
   spotlight: Title;
-  trending: Title[];
-  fresh: Title[];
-  series: Title[];
-  anime: Title[];
-  dorama: Title[];
+  items: Title[];
+  page: number;
+  totalPages: number;
+  total: number;
   totals: Record<Shelf, number>;
 };
 

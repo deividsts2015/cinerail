@@ -175,33 +175,44 @@ export async function fetchCatalog(input: { shelf: Shelf; page: number; q: strin
   return value;
 }
 
-async function safePage(shelf: Shelf) {
+async function safePage(shelf: Shelf, page = 1) {
   try {
-    return await fetchCatalog({ shelf, page: 1, q: "" });
+    return await fetchCatalog({ shelf, page, q: "" });
   } catch {
     return EMPTY;
   }
 }
 
 export async function fetchHome(): Promise<HomeCatalog> {
-  const [movies, series, anime, dorama] = await Promise.all([
-    safePage("movie"),
-    safePage("tv"),
-    safePage("anime"),
-    safePage("dorama"),
+  const [first, second, third, fourth, series, anime, dorama] = await Promise.all([
+    safePage("movie", 1),
+    safePage("movie", 2),
+    safePage("movie", 3),
+    safePage("movie", 4),
+    safePage("tv", 1),
+    safePage("anime", 1),
+    safePage("dorama", 1),
   ]);
-  const trending = [...movies.items].sort(
-    (a, b) => b.voteCount - a.voteCount || b.popularity - a.popularity || b.rating - a.rating,
-  );
+  const seen = new Set<string>();
+  const items: Title[] = [];
+  let page = 1;
+  for (const batch of [first, second, third, fourth]) {
+    if (!batch.items.length) continue;
+    page = batch.page;
+    for (const item of batch.items) {
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      items.push(item);
+    }
+  }
   return {
-    spotlight: trending.find((item) => item.backdrop) ?? trending[0] ?? INITIAL_TITLE,
-    trending: trending.slice(0, 16),
-    fresh: movies.items.slice(0, 16),
-    series: series.items.slice(0, 16),
-    anime: anime.items.slice(0, 16),
-    dorama: dorama.items.slice(0, 16),
+    spotlight: INITIAL_TITLE,
+    items,
+    page,
+    totalPages: first.totalPages,
+    total: first.total,
     totals: {
-      movie: movies.total,
+      movie: first.total,
       tv: series.total,
       anime: anime.total,
       dorama: dorama.total,
