@@ -77,9 +77,11 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
   const [error, setError] = useState("");
   const sentinelRef = useRef<HTMLDivElement>(null);
   const shelvesRef = useRef(shelves);
+  const lock = useRef(false);
   shelvesRef.current = shelves;
   const searching = Boolean(debounced);
   const visible: Shelf[] = view === "all" ? ["movie", "tv", "anime", "dorama"] : [view];
+  const fillTarget = view === "all" ? 240 : 420;
 
   useEffect(() => {
     document.title = "CineRail";
@@ -100,8 +102,22 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
     setPending("search");
     setError("");
     browseCatalog({ data: { shelf: "movie", page: 1, q: debounced } })
-      .then((page) => {
-        if (!cancel) setResults(page.items);
+      .then(async (first) => {
+        const extraPages = Array.from(
+          { length: Math.max(0, Math.min(first.totalPages, 10) - 1) },
+          (_, index) => index + 2,
+        );
+        const rest = await Promise.all(
+          extraPages.map((page) => browseCatalog({ data: { shelf: "movie", page, q: debounced } })),
+        );
+        const seen = new Set<string>();
+        const items = [first, ...rest].flatMap((page) => page.items).filter((item) => {
+          const key = `${item.kind}-${item.id}`;
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        if (!cancel) setResults(items);
       })
       .catch(() => {
         if (!cancel) {
@@ -117,53 +133,80 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
     };
   }, [debounced]);
 
-  async function loadMore(shelf: Shelf) {
-    const slice = shelvesRef.current[shelf];
-    if (!slice || slice.page >= slice.totalPages || pending) return;
-    setPending(shelf);
+  async function loadRound(targets: Shelf[]) {
+    if (lock.current) return;
+    const due = targets.filter((shelf) => {
+      const slice = shelvesRef.current[shelf];
+      return slice && slice.page < slice.totalPages;
+    });
+    if (!due.length) return;
+    lock.current = true;
+    setPending(due[0]);
     setError("");
     try {
-      const pages = [1, 2, 3]
-        .map((step) => slice.page + step)
-        .filter((page) => page <= slice.totalPages);
-      const batches = await Promise.all(
-        pages.map((page) => browseCatalog({ data: { shelf, page, q: "" } })),
+      const updates = await Promise.all(
+        due.map(async (shelf) => {
+          const slice = shelvesRef.current[shelf];
+          const pages = [1, 2, 3, 4]
+            .map((step) => slice.page + step)
+            .filter((page) => page <= slice.totalPages);
+          const batches = await Promise.all(
+            pages.map((page) => browseCatalog({ data: { shelf, page, q: "" } })),
+          );
+          return { shelf, batches, pages };
+        }),
       );
       setShelves((current) => {
-        const prev = current[shelf];
-        const seen = new Set(prev.items.map((item) => item.id));
-        const extra = batches.flatMap((batch) => batch.items).filter((item) => !seen.has(item.id));
-        const last = batches[batches.length - 1] ?? prev;
-        return {
-          ...current,
-          [shelf]: {
+        const next = { ...current };
+        for (const { shelf, batches, pages } of updates) {
+          const prev = next[shelf];
+          const seen = new Set(prev.items.map((item) => item.id));
+          const extra = batches.flatMap((batch) => batch.items).filter((item) => {
+            if (!item.id || seen.has(item.id)) return false;
+            seen.add(item.id);
+            return true;
+          });
+          const last = batches[batches.length - 1] ?? prev;
+          next[shelf] = {
             items: [...prev.items, ...extra],
-            page: last.page,
-            totalPages: last.totalPages,
+            page: last.page || prev.page + pages.length,
+            totalPages: last.totalPages || prev.totalPages,
             total: last.total || prev.total,
-          },
-        };
+          };
+        }
+        return next;
       });
     } catch {
       setError("A próxima página não carregou.");
     } finally {
+      lock.current = false;
       setPending(null);
     }
   }
 
   useEffect(() => {
+    if (searching || lock.current) return;
+    const hungry = visible.filter((shelf) => {
+      const slice = shelves[shelf];
+      return slice.items.length < fillTarget && slice.page < slice.totalPages;
+    });
+    if (hungry.length) void loadRound(hungry);
+  }, [view, searching, shelves, fillTarget]);
+
+  useEffect(() => {
     const node = sentinelRef.current;
-    if (!node || view === "all" || searching) return;
-    const shelf = view;
+    if (!node || searching) return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) void loadMore(shelf);
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        const open = visible.filter((shelf) => shelvesRef.current[shelf].page < shelvesRef.current[shelf].totalPages);
+        if (open.length) void loadRound(open);
       },
-      { rootMargin: "900px" },
+      { rootMargin: "1400px" },
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [view, searching, shelves[view === "all" ? "movie" : view].page, pending]);
+  }, [view, searching, shelves]);
 
   const spotlight = initial.spotlight;
   const spotHref = titleHref(spotlight);
@@ -273,11 +316,12 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
               shelf={shelf}
               slice={shelves[shelf]}
               loading={pending === shelf}
-              onMore={() => void loadMore(shelf)}
+              showBadge={view === "all"}
+              onMore={() => void loadRound([shelf])}
             />
           ))
         )}
-        {view !== "all" && !searching ? <div ref={sentinelRef} className="h-8" /> : null}
+        {!searching ? <div ref={sentinelRef} className="h-8" /> : null}
       </main>
 
       <footer className="border-t border-line">
@@ -293,11 +337,13 @@ function ShelfBlock({
   shelf,
   slice,
   loading,
+  showBadge,
   onMore,
 }: {
   shelf: Shelf;
   slice: ShelfSlice;
   loading: boolean;
+  showBadge: boolean;
   onMore: () => void;
 }) {
   const label = SHELVES.find((item) => item.id === shelf)?.label ?? "Catálogo";
@@ -312,7 +358,7 @@ function ShelfBlock({
       </div>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {slice.items.map((item) => (
-          <TitleCard key={`${shelf}-${item.id}`} item={item} />
+          <TitleCard key={`${shelf}-${item.id}`} item={item} showBadge={showBadge} />
         ))}
         {loading
           ? Array.from({ length: 6 }, (_, index) => (
