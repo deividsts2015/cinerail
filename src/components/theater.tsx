@@ -8,6 +8,20 @@ function range(count: number) {
   return Array.from({ length: count }, (_, index) => index + 1);
 }
 
+async function watch(url: string) {
+  try {
+    const { Capacitor, registerPlugin } = await import("@capacitor/core");
+    if (Capacitor.isNativePlatform()) {
+      const player = registerPlugin<{ open(options: { url: string }): Promise<void> }>("Player");
+      await player.open({ url });
+      return true;
+    }
+  } catch {
+    // The site preview has no native player.
+  }
+  return false;
+}
+
 export function Theater({
   title,
   season = 1,
@@ -73,7 +87,15 @@ export function Theater({
             allowFullScreen
           />
         ) : (
-          <button type="button" onClick={() => setArmed(true)} className="absolute inset-0">
+          <button
+            type="button"
+            onClick={() => {
+              void watch(url).then((opened) => {
+                if (!opened) setArmed(true);
+              });
+            }}
+            className="absolute inset-0"
+          >
             {wash ? <img src={wash} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
             <span className="absolute inset-0 bg-bg/55" />
             <span className="relative grid h-full place-items-center">
