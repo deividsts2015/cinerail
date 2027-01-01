@@ -49,13 +49,16 @@ export type CatalogPage = {
   total: number;
 };
 
-export type HomeCatalog = {
-  spotlight: Title;
+export type ShelfSlice = {
   items: Title[];
   page: number;
   totalPages: number;
   total: number;
-  totals: Record<Shelf, number>;
+};
+
+export type HomeCatalog = {
+  spotlight: Title;
+  shelves: Record<Shelf, ShelfSlice>;
 };
 
 export const SHELVES: { id: Shelf; label: string }[] = [

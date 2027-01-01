@@ -4,6 +4,7 @@ import {
   type HomeCatalog,
   type Kind,
   type Shelf,
+  type ShelfSlice,
   type Title,
   sameTitle,
 } from "@/data/catalog";
@@ -183,40 +184,36 @@ async function safePage(shelf: Shelf, page = 1) {
   }
 }
 
-export async function fetchHome(): Promise<HomeCatalog> {
-  const [first, second, third, fourth, series, anime, dorama] = await Promise.all([
-    safePage("movie", 1),
-    safePage("movie", 2),
-    safePage("movie", 3),
-    safePage("movie", 4),
-    safePage("tv", 1),
-    safePage("anime", 1),
-    safePage("dorama", 1),
-  ]);
+async function shelfSlice(shelf: Shelf, pages: number[]): Promise<ShelfSlice> {
+  const batches = await Promise.all(pages.map((page) => safePage(shelf, page)));
   const seen = new Set<string>();
   const items: Title[] = [];
   let page = 1;
-  for (const batch of [first, second, third, fourth]) {
-    if (!batch.items.length) continue;
-    page = batch.page;
+  let totalPages = 1;
+  let total = 0;
+  for (const batch of batches) {
+    if (batch.page) page = batch.page;
+    if (batch.totalPages) totalPages = batch.totalPages;
+    if (batch.total) total = batch.total;
     for (const item of batch.items) {
       if (seen.has(item.id)) continue;
       seen.add(item.id);
       items.push(item);
     }
   }
+  return { items, page, totalPages, total };
+}
+
+export async function fetchHome(): Promise<HomeCatalog> {
+  const [movie, tv, anime, dorama] = await Promise.all([
+    shelfSlice("movie", [1, 2, 3]),
+    shelfSlice("tv", [1, 2, 3]),
+    shelfSlice("anime", [1, 2, 3]),
+    shelfSlice("dorama", [1, 2, 3]),
+  ]);
   return {
     spotlight: INITIAL_TITLE,
-    items,
-    page,
-    totalPages: first.totalPages,
-    total: first.total,
-    totals: {
-      movie: first.total,
-      tv: series.total,
-      anime: anime.total,
-      dorama: dorama.total,
-    },
+    shelves: { movie, tv, anime, dorama },
   };
 }
 
