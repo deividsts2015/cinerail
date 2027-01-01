@@ -38,9 +38,9 @@ export function dubUrl(
   if (title.kind === "series") {
     const s = Math.max(1, Math.floor(season) || 1);
     const e = Math.max(1, Math.floor(episode) || 1);
-    return `${DUB_HOST}/serie/${safe}/${s}/${e}`;
+    return `${DUB_HOST}/serie/${safe}/${s}/${e}#noLink`;
   }
-  return `${DUB_HOST}/filme/${safe}`;
+  return `${DUB_HOST}/filme/${safe}#noLink`;
 }
 
 export function sessionUrl(

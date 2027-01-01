@@ -69,7 +69,7 @@ export function Theater({
             src={url}
             title={`Player de ${title.title}`}
             className="absolute inset-0 h-full w-full border-0"
-            allow="autoplay; fullscreen"
+            allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
             allowFullScreen
           />
         ) : (
