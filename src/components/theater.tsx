@@ -36,18 +36,18 @@ export function Theater({
   }, [title.title]);
 
   return (
-    <main className="flex min-h-dvh flex-col bg-bg text-fg">
-      <header className="flex items-center gap-3 px-4 py-3">
+    <main className="flex min-h-dvh flex-col bg-bg text-fg pb-[env(safe-area-inset-bottom)]">
+      <header className="flex items-center gap-3 px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3">
         <Link
           to="/"
-          className="grid size-11 shrink-0 place-items-center rounded-full bg-surface text-fg ring-1 ring-line"
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-fg ring-1 ring-line"
           aria-label="Voltar ao catálogo"
         >
           <ArrowLeft className="size-5" />
         </Link>
         <div className="min-w-0">
-          <p className="truncate font-display text-2xl leading-none tracking-tight">{title.title}</p>
-          <p className="mt-1 truncate text-sm text-muted">
+          <p className="truncate font-display text-lg leading-tight tracking-tight sm:text-2xl">{title.title}</p>
+          <p className="mt-0.5 truncate text-xs text-muted sm:text-sm">
             {[title.original !== title.title ? title.original : "", title.year || "", title.badge !== "Filme" ? title.badge : ""]
               .filter(Boolean)
               .join(" · ")}
@@ -55,7 +55,7 @@ export function Theater({
         </div>
       </header>
 
-      <div className="relative min-h-0 flex-1">
+      <div className="relative aspect-video w-full shrink-0 bg-black">
         {armed ? (
           <iframe
             key={url}
@@ -70,8 +70,8 @@ export function Theater({
             {wash ? <img src={wash} alt="" className="absolute inset-0 h-full w-full object-cover" /> : null}
             <span className="absolute inset-0 bg-bg/55" />
             <span className="relative grid h-full place-items-center">
-              <span className="grid size-20 place-items-center rounded-full bg-accent text-accent-ink">
-                <Play className="size-8 fill-current" aria-hidden="true" />
+              <span className="grid size-16 place-items-center rounded-full bg-accent text-accent-ink">
+                <Play className="size-7 fill-current" aria-hidden="true" />
               </span>
               <span className="sr-only">Assistir {title.title}</span>
             </span>
@@ -124,7 +124,7 @@ function ChipRow({
             type="button"
             onClick={() => onPick(value)}
             aria-pressed={value === current}
-            className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-sm font-semibold ${
+            className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-semibold ${
               value === current ? "bg-accent text-accent-ink" : "bg-surface text-fg ring-1 ring-line"
             }`}
           >

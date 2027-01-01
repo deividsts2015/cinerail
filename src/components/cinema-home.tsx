@@ -36,14 +36,14 @@ function TitleCard({ item, showBadge }: { item: Title; showBadge?: boolean }) {
   const href = titleHref(item);
   return (
     <Link {...href} className="group block w-full text-left" aria-label={`Assistir ${item.title}`}>
-      <span className="relative block overflow-hidden rounded-2xl ring-1 ring-line">
+      <span className="relative block overflow-hidden rounded-xl ring-1 ring-line sm:rounded-2xl">
         <Poster
           src={item.poster}
           title={item.title}
           className="aspect-2/3 w-full object-cover transition duration-200 group-hover:scale-105"
         />
         {showBadge ? (
-          <span className="absolute top-2 left-2 rounded-full bg-bg/85 px-2 py-1 text-xs font-medium text-fg">
+          <span className="absolute top-1.5 left-1.5 rounded-full bg-bg/85 px-1.5 py-0.5 text-[10px] font-medium text-fg sm:top-2 sm:left-2 sm:px-2 sm:py-1 sm:text-xs">
             {item.badge}
           </span>
         ) : null}
@@ -53,7 +53,7 @@ function TitleCard({ item, showBadge }: { item: Title; showBadge?: boolean }) {
           </span>
         ) : null}
       </span>
-      <span className="mt-2 block line-clamp-2 text-sm leading-snug font-medium text-fg">{item.title}</span>
+      <span className="mt-1.5 block line-clamp-2 text-xs leading-tight font-medium text-fg sm:mt-2 sm:text-sm sm:leading-snug">{item.title}</span>
       <span className="mt-0.5 flex items-center gap-1 text-xs text-muted">
         <span>{item.year || "—"}</span>
         {item.rating ? (
@@ -213,23 +213,23 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
 
   return (
     <div className="min-h-screen bg-bg text-fg">
-      <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
+      <header className="sticky top-0 z-30 border-b border-line bg-bg/90 pt-[env(safe-area-inset-top)] backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-3 py-2 sm:flex-row sm:items-center sm:gap-3 sm:px-4 sm:py-3">
           <Link to="/" className="flex shrink-0 items-center gap-2" onClick={() => setView("all")}>
-            <span className="grid size-10 place-items-center rounded-xl bg-accent text-accent-ink">
-              <Clapperboard className="size-5" aria-hidden="true" />
+            <span className="grid size-8 place-items-center rounded-lg bg-accent text-accent-ink sm:size-10 sm:rounded-xl">
+              <Clapperboard className="size-4 sm:size-5" aria-hidden="true" />
             </span>
-            <span className="font-display text-xl tracking-tight">CineRail</span>
+            <span className="font-display text-lg tracking-tight sm:text-xl">CineRail</span>
           </Link>
-          <form className="relative min-w-0 flex-1" role="search" onSubmit={(event) => event.preventDefault()}>
+          <form className="relative min-w-0 sm:flex-1" role="search" onSubmit={(event) => event.preventDefault()}>
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
             <input
               suppressHydrationWarning
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Nome em português ou inglês"
+              placeholder="Buscar"
               aria-label="Buscar em tudo"
-              className="h-11 w-full rounded-full border border-line bg-surface pr-11 pl-10 text-base text-fg outline-none placeholder:text-muted"
+              className="h-10 w-full rounded-full border border-line bg-surface pr-10 pl-9 text-base text-fg outline-none placeholder:text-muted sm:h-11 sm:pr-11 sm:pl-10"
             />
             {query ? (
               <button
@@ -245,7 +245,7 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 pb-16">
+      <main className="mx-auto max-w-6xl px-3 pb-10 sm:px-4 sm:pb-16">
         {searching ? null : (
           <>
         <div className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4">
@@ -259,7 +259,7 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
           ))}
         </div>
 
-        <section className="relative mt-4 overflow-hidden rounded-3xl ring-1 ring-line">
+        <section className="relative mt-3 overflow-hidden rounded-2xl ring-1 ring-line sm:mt-4 sm:rounded-3xl">
           {spotlight.backdrop || spotlight.poster ? (
             <img src={spotlight.backdrop || spotlight.poster} alt="" className="absolute inset-0 h-full w-full object-cover" />
           ) : null}
@@ -269,10 +269,10 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
               <Poster src={spotlight.poster} title={spotlight.title} className="aspect-2/3 w-full object-cover" />
             </div>
             <div className="min-w-0 flex-1">
-              <h1 className="font-display text-4xl leading-none tracking-tight text-balance sm:text-5xl">
+              <h1 className="font-display text-2xl leading-tight tracking-tight text-balance sm:text-5xl sm:leading-none">
                 {spotlight.title}
               </h1>
-              <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+              <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted sm:mt-3 sm:text-sm">
                 {spotlight.original !== spotlight.title ? <span>{spotlight.original}</span> : null}
                 {spotlight.year ? <span>{spotlight.year}</span> : null}
                 {spotlight.rating ? (
@@ -282,10 +282,10 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
                   </span>
                 ) : null}
               </p>
-              {spotlight.blurb ? <p className="mt-3 line-clamp-2 max-w-2xl text-base text-fg/90">{spotlight.blurb}</p> : null}
+              {spotlight.blurb ? <p className="mt-2 line-clamp-2 max-w-2xl text-sm text-fg/90 sm:mt-3 sm:text-base">{spotlight.blurb}</p> : null}
               <Link
                 {...spotHref}
-                className="mt-4 inline-flex h-12 items-center gap-2 rounded-full bg-accent px-5 text-sm font-semibold text-accent-ink"
+                className="mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 text-sm font-semibold text-accent-ink sm:mt-4 sm:h-12 sm:px-5"
               >
                 <Play className="size-4 fill-current" aria-hidden="true" />
                 Assistir
@@ -300,14 +300,14 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
 
         {searching ? (
           <section className="mt-8">
-            <h2 className="font-display text-3xl tracking-tight">Busca por “{debounced}”</h2>
+            <h2 className="font-display text-xl tracking-tight sm:text-3xl">Busca por “{debounced}”</h2>
             <p className="mt-1 text-sm text-muted">
               {pending === "search" ? "…" : `${formatCount(results.length)} em filmes, séries, animes e doramas`}
             </p>
             {!pending && !results.length ? (
               <p className="mt-3 text-sm text-muted">Nada com esse nome no catálogo.</p>
             ) : null}
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="mt-3 grid grid-cols-3 gap-2 sm:mt-4 sm:grid-cols-4 sm:gap-3 lg:grid-cols-6">
               {results.map((item) => (
                 <TitleCard key={`${item.kind}-${item.id}`} item={item} showBadge />
               ))}
@@ -353,14 +353,14 @@ function ShelfBlock({
   const label = SHELVES.find((item) => item.id === shelf)?.label ?? "Catálogo";
   const more = slice.page < slice.totalPages;
   return (
-    <section className="mt-8">
+    <section className="mt-6 sm:mt-8">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="font-display text-3xl tracking-tight">{label}</h2>
-        <p className="text-sm text-muted">
+        <h2 className="font-display text-xl tracking-tight sm:text-3xl">{label}</h2>
+        <p className="shrink-0 text-xs whitespace-nowrap text-muted sm:text-sm">
           {formatCount(slice.items.length)} de {formatCount(slice.total)}
         </p>
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="mt-3 grid grid-cols-3 gap-2 sm:mt-4 sm:grid-cols-4 sm:gap-3 lg:grid-cols-6">
         {slice.items.map((item) => (
           <TitleCard key={`${shelf}-${item.id}`} item={item} showBadge={showBadge} />
         ))}
@@ -401,7 +401,7 @@ function ShelfChip({
       type="button"
       onClick={onClick}
       aria-pressed={pressed}
-      className={`h-11 shrink-0 rounded-full px-4 text-sm font-medium ${
+      className={`h-9 shrink-0 rounded-full px-3 text-xs font-medium whitespace-nowrap sm:h-11 sm:px-4 sm:text-sm ${
         pressed ? "bg-accent text-accent-ink" : "bg-surface text-fg ring-1 ring-line"
       }`}
     >
