@@ -2,7 +2,8 @@ import type { Kind } from "@/data/catalog";
 
 const MOVIE_HOST = "https://myembed.biz";
 const SERIES_HOST = "https://myembed.shop";
-const HOSTS = new Set(["myembed.biz", "myembed.shop", "archive.org"]);
+const DUB_HOST = "https://superflixapi.today";
+const HOSTS = new Set(["myembed.biz", "myembed.shop", "archive.org", "superflixapi.today"]);
 
 export function embedUrl(kind: Kind, id: string, season = 1, episode = 1) {
   const safe = encodeURIComponent(id.trim());
@@ -26,11 +27,32 @@ export function safeEmbed(url: string | undefined | null) {
   }
 }
 
-export function sessionUrl(
-  title: { kind: Kind; id: string; embed?: string },
+export function dubUrl(
+  title: { kind: Kind; id: string; tmdb?: string; imdb?: string },
   season = 1,
   episode = 1,
 ) {
+  const id = String(title.tmdb || title.imdb || title.id || "").trim();
+  if (!/^(tt\d+|\d+)$/i.test(id)) return null;
+  const safe = encodeURIComponent(id);
+  if (title.kind === "series") {
+    const s = Math.max(1, Math.floor(season) || 1);
+    const e = Math.max(1, Math.floor(episode) || 1);
+    return `${DUB_HOST}/serie/${safe}/${s}/${e}`;
+  }
+  return `${DUB_HOST}/filme/${safe}`;
+}
+
+export function sessionUrl(
+  title: { kind: Kind; id: string; embed?: string; tmdb?: string; imdb?: string },
+  season = 1,
+  episode = 1,
+  audio: "original" | "dub" = "original",
+) {
+  if (audio === "dub") {
+    const dubbed = dubUrl(title, season, episode);
+    if (dubbed) return dubbed;
+  }
   if (title.kind === "movie") {
     return safeEmbed(title.embed) ?? embedUrl("movie", title.id);
   }

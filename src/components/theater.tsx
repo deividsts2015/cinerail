@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, Play } from "lucide-react";
 import type { Title } from "@/data/catalog";
-import { sessionUrl } from "@/lib/embed";
+import { sessionUrl, dubUrl } from "@/lib/embed";
 
 function range(count: number) {
   return Array.from({ length: count }, (_, index) => index + 1);
@@ -20,10 +20,17 @@ export function Theater({
   onPick?: (season: number, episode: number) => void;
 }) {
   const [armed, setArmed] = useState(false);
+  const [audio, setAudio] = useState<"original" | "dub">("dub");
   const [episodeSpan, setEpisodeSpan] = useState(12);
   const seasons = Math.min(20, Math.max(title.seasonCount || 1, season, 1));
   const episodes = Math.min(36, Math.max(episodeSpan, episode));
-  const url = sessionUrl(title, title.kind === "series" ? season : 1, title.kind === "series" ? episode : 1);
+  const canDub = Boolean(dubUrl(title, season, episode));
+  const url = sessionUrl(
+    title,
+    title.kind === "series" ? season : 1,
+    title.kind === "series" ? episode : 1,
+    canDub ? audio : "original",
+  );
   const wash = title.backdrop || title.poster;
 
   useEffect(() => {
@@ -78,6 +85,32 @@ export function Theater({
           </button>
         )}
       </div>
+
+      {canDub ? (
+        <div className="flex items-center gap-2 px-3 pt-3">
+          <span className="text-xs font-medium text-muted">Áudio</span>
+          <button
+            type="button"
+            onClick={() => setAudio("dub")}
+            aria-pressed={audio === "dub"}
+            className={`h-9 rounded-full px-3 text-xs font-semibold ${
+              audio === "dub" ? "bg-accent text-accent-ink" : "bg-surface text-fg ring-1 ring-line"
+            }`}
+          >
+            Dublado
+          </button>
+          <button
+            type="button"
+            onClick={() => setAudio("original")}
+            aria-pressed={audio === "original"}
+            className={`h-9 rounded-full px-3 text-xs font-semibold ${
+              audio === "original" ? "bg-accent text-accent-ink" : "bg-surface text-fg ring-1 ring-line"
+            }`}
+          >
+            Original
+          </button>
+        </div>
+      ) : null}
 
       {title.kind === "series" && onPick ? (
         <div className="space-y-4 border-t border-line px-4 py-4">
