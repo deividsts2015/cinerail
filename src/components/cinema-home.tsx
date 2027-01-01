@@ -227,7 +227,7 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
               suppressHydrationWarning
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar em tudo"
+              placeholder="Nome em português ou inglês"
               aria-label="Buscar em tudo"
               className="h-11 w-full rounded-full border border-line bg-surface pr-11 pl-10 text-base text-fg outline-none placeholder:text-muted"
             />
@@ -246,6 +246,8 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pb-16">
+        {searching ? null : (
+          <>
         <div className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4">
           <ShelfChip pressed={view === "all"} onClick={() => setView("all")}>
             Tudo
@@ -291,6 +293,8 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
             </div>
           </div>
         </section>
+          </>
+        )}
 
         {error ? <p className="mt-4 text-sm text-accent">{error}</p> : null}
 

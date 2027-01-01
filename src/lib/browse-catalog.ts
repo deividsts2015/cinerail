@@ -25,16 +25,22 @@ function parseTitle(input: unknown) {
 export const browseCatalog = createServerFn({ method: "GET" })
   .validator(parseInput)
   .handler(async ({ data }) => {
-    const { fetchCatalog } = await import("./catalog.server");
-    const { fetchExtraPage, searchExtras } = await import("./sources.server");
     if (data.q) {
-      const base = await fetchCatalog(data);
+      const { fetchCatalog } = await import("./catalog.server");
+      const { rankTitles, searchExtras } = await import("./sources.server");
+      let base = { items: [] as Awaited<ReturnType<typeof fetchCatalog>>["items"], page: data.page, totalPages: 1, total: 0 };
+      try {
+        base = await fetchCatalog(data);
+      } catch {
+        base = { items: [], page: data.page, totalPages: 1, total: 0 };
+      }
       if (data.page !== 1) return base;
       const extra = await searchExtras(data.q);
-      const seen = new Set(base.items.map((item) => item.id));
-      const items = [...extra.filter((item) => !seen.has(item.id)), ...base.items];
-      return { ...base, items, total: base.total + extra.length };
+      const items = rankTitles([...extra, ...base.items], data.q);
+      return { ...base, items, total: Math.max(base.total, items.length) };
     }
+    const { fetchCatalog } = await import("./catalog.server");
+    const { fetchExtraPage } = await import("./sources.server");
     if (data.shelf === "trend" || data.shelf === "classic") return fetchExtraPage(data.shelf, data.page);
     return fetchCatalog(data);
   });
