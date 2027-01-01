@@ -5,6 +5,7 @@ node_modules
 screenshots
 artifacts
 dist
+dist-apk
 .env
 .env.*
 !.env.example
