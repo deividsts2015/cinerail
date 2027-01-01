@@ -1,6 +1,6 @@
 export type Kind = "movie" | "series";
 
-export type Shelf = "movie" | "tv" | "anime" | "dorama";
+export type Shelf = "trend" | "classic" | "movie" | "tv" | "anime" | "dorama";
 
 export type Title = {
   id: string;
@@ -62,6 +62,8 @@ export type HomeCatalog = {
 };
 
 export const SHELVES: { id: Shelf; label: string }[] = [
+  { id: "trend", label: "Em alta" },
+  { id: "classic", label: "Clássicos" },
   { id: "movie", label: "Filmes" },
   { id: "tv", label: "Séries" },
   { id: "anime", label: "Animes" },

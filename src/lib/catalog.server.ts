@@ -205,20 +205,34 @@ async function shelfSlice(shelf: Shelf, pages: number[]): Promise<ShelfSlice> {
 }
 
 export async function fetchHome(): Promise<HomeCatalog> {
-  const [movie, tv, anime, dorama] = await Promise.all([
+  const { fetchExtraPage } = await import("./sources.server");
+  const [movie, tv, anime, dorama, trend, classic] = await Promise.all([
     shelfSlice("movie", [1, 2, 3]),
     shelfSlice("tv", [1, 2, 3]),
     shelfSlice("anime", [1, 2, 3]),
     shelfSlice("dorama", [1, 2, 3]),
+    fetchExtraPage("trend", 1),
+    fetchExtraPage("classic", 1),
   ]);
   return {
     spotlight: INITIAL_TITLE,
-    shelves: { movie, tv, anime, dorama },
+    shelves: {
+      trend,
+      classic,
+      movie,
+      tv,
+      anime,
+      dorama,
+    },
   };
 }
 
 export async function findTitle(kind: Kind, id: string): Promise<Title> {
   if (sameTitle(INITIAL_TITLE, id) && kind === "movie") return INITIAL_TITLE;
+  const { findClassicTitle, findTrendTitle } = await import("./sources.server");
+  if (kind === "movie" && !/^(tt\d+|\d+)$/i.test(id)) {
+    return (await findClassicTitle(id)) ?? fallbackTitle(kind, id);
+  }
   try {
     const page = await fetchCatalog({
       shelf: kind === "movie" ? "movie" : "tv",
@@ -228,7 +242,9 @@ export async function findTitle(kind: Kind, id: string): Promise<Title> {
     const hit = page.items.find((item) => item.kind === kind && sameTitle(item, id));
     if (hit) return hit;
   } catch {
+    if (/^tt\d+$/i.test(id)) return (await findTrendTitle(id)) ?? fallbackTitle(kind, id);
     return fallbackTitle(kind, id);
   }
+  if (/^tt\d+$/i.test(id)) return (await findTrendTitle(id)) ?? fallbackTitle(kind, id);
   return fallbackTitle(kind, id);
 }

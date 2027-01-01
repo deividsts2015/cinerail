@@ -80,7 +80,7 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
   const lock = useRef(false);
   shelvesRef.current = shelves;
   const searching = Boolean(debounced);
-  const visible: Shelf[] = view === "all" ? ["movie", "tv", "anime", "dorama"] : [view];
+  const visible: Shelf[] = view === "all" ? ["trend", "classic", "movie", "tv", "anime", "dorama"] : [view];
   const fillTarget = view === "all" ? 240 : 420;
 
   useEffect(() => {
@@ -316,7 +316,7 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
               shelf={shelf}
               slice={shelves[shelf]}
               loading={pending === shelf}
-              showBadge={view === "all"}
+              showBadge={view === "all" || shelf === "trend" || shelf === "classic"}
               onMore={() => void loadRound([shelf])}
             />
           ))
@@ -326,7 +326,7 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
 
       <footer className="border-t border-line">
         <p className="mx-auto max-w-6xl px-4 py-8 text-sm text-muted">
-          CineRail · os vídeos abrem no player da EmbedMovies.
+          CineRail · EmbedMovies, Cinemeta e Internet Archive.
         </p>
       </footer>
     </div>

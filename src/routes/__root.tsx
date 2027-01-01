@@ -14,7 +14,7 @@ export const Route = createRootRoute({
       {
         name: "description",
         content:
-          "Filmes, séries, animes e doramas. Escolhe um cartaz e a sala abre em seguida.",
+          "Filmes em alta, clássicos em domínio público, séries, animes e doramas.",
       },
       { name: "theme-color", content: "#0c0b09" },
     ],

@@ -2,7 +2,7 @@ import type { Kind } from "@/data/catalog";
 
 const MOVIE_HOST = "https://myembed.biz";
 const SERIES_HOST = "https://myembed.shop";
-const HOSTS = new Set(["myembed.biz", "myembed.shop"]);
+const HOSTS = new Set(["myembed.biz", "myembed.shop", "archive.org"]);
 
 export function embedUrl(kind: Kind, id: string, season = 1, episode = 1) {
   const safe = encodeURIComponent(id.trim());
@@ -19,6 +19,7 @@ export function safeEmbed(url: string | undefined | null) {
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== "https:" || !HOSTS.has(parsed.hostname)) return null;
+    if (parsed.hostname === "archive.org" && !parsed.pathname.startsWith("/embed/")) return null;
     return parsed.toString().replace(/\/$/, "");
   } catch {
     return null;
