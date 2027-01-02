@@ -103,15 +103,18 @@ export function CinemaHome({ initial }: { initial: HomeCatalog }) {
     setError("");
     browseCatalog({ data: { shelf: "movie", page: 1, q: debounced } })
       .then(async (first) => {
+        if (!cancel) setResults(first.items);
         const extraPages = Array.from(
-          { length: Math.max(0, Math.min(first.totalPages, 10) - 1) },
+          { length: Math.max(0, Math.min(first.totalPages, 3) - 1) },
           (_, index) => index + 2,
         );
         const rest = await Promise.all(
-          extraPages.map((page) => browseCatalog({ data: { shelf: "movie", page, q: debounced } })),
+          extraPages.map((page) =>
+            browseCatalog({ data: { shelf: "movie", page, q: debounced } }).catch(() => null),
+          ),
         );
         const seen = new Set<string>();
-        const items = [first, ...rest].flatMap((page) => page.items).filter((item) => {
+        const items = [first, ...rest.filter((page) => page !== null)].flatMap((page) => page.items).filter((item) => {
           const key = `${item.kind}-${item.id}`;
           if (seen.has(key)) return false;
           seen.add(key);

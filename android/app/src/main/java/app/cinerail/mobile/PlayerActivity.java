@@ -2,6 +2,8 @@ package app.cinerail.mobile;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Message;
@@ -10,24 +12,32 @@ import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.widget.Toast;
 
-/**
- * After the captcha, a phone user-agent makes the player leave for a host that
- * refuses the connection. A desktop agent keeps the movie on the same page.
- * If that host still fails, the screen stays in the app and offers the other audio.
- */
+import java.io.ByteArrayInputStream;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+
 public class PlayerActivity extends Activity {
     private static final String AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.200 Safari/537.36";
+    private static final String PATCH =
+        "(function(){try{var p=HTMLFormElement.prototype;if(!p.submit||p.submit.__c)return;var s=p.submit;"
+            + "var w=function(){var n=this.querySelectorAll('input[name=\"cf_client_mobile\"]');"
+            + "for(var i=0;i<n.length;i++)n[i].value='';return s.apply(this,arguments)};"
+            + "w.__c=1;p.submit=w}catch(e){}})();";
 
     private WebView webView;
     private String pageUrl = "";
     private String fallbackUrl = "";
-    private boolean triedFallback = false;
+    private volatile String embedHost = "";
+    private boolean pendingOffline = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -40,9 +50,11 @@ public class PlayerActivity extends Activity {
             return;
         }
         if (!isPlayable(fallbackUrl)) fallbackUrl = "";
+        embedHost = hostOf(pageUrl);
 
         setContentView(R.layout.activity_player);
         webView = findViewById(R.id.player_view);
+        webView.setBackgroundColor(Color.parseColor("#0c0b09"));
         findViewById(R.id.player_back).setOnClickListener(view -> finish());
         View original = findViewById(R.id.player_original);
         if (!fallbackUrl.isEmpty()) {
@@ -69,12 +81,14 @@ public class PlayerActivity extends Activity {
             @Override
             public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) {
                 WebView probe = new WebView(view.getContext());
+                probe.getSettings().setJavaScriptEnabled(true);
                 probe.getSettings().setUserAgentString(AGENT);
                 probe.setWebViewClient(new WebViewClient() {
                     @Override
                     public boolean shouldOverrideUrlLoading(WebView popup, WebResourceRequest request) {
-                        String target = request.getUrl().toString();
-                        if (isPlayable(target)) view.loadUrl(target);
+                        Uri target = request == null ? null : request.getUrl();
+                        String url = target == null ? "" : target.toString();
+                        if (isPlayable(url) && !isForeignHost(target.getHost())) view.loadUrl(url);
                         popup.destroy();
                         return true;
                     }
@@ -88,47 +102,118 @@ public class PlayerActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (request == null || request.getUrl() == null) return true;
                 Uri target = request.getUrl();
-                String scheme = target == null ? "" : target.getScheme();
-                return !"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme);
+                String scheme = target.getScheme() == null ? "" : target.getScheme();
+                boolean http = "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
+                if (!request.isForMainFrame()) return !http;
+                if (!http) return true;
+                if (!isForeignHost(target.getHost())) return false;
+                return true;
             }
 
             @Override
-            public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
-                view.evaluateJavascript(
-                    "(function(){try{var s=HTMLFormElement.prototype.submit;"
-                        + "HTMLFormElement.prototype.submit=function(){"
-                        + "var n=this.querySelectorAll('input[name=\"cf_client_mobile\"]');"
-                        + "for(var i=0;i<n.length;i++) n[i].value='';"
-                        + "return s.apply(this, arguments);};}catch(e){}})();",
-                    null);
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (request == null || !request.isForMainFrame() || request.getUrl() == null) return null;
+                Uri target = request.getUrl();
+                String scheme = target.getScheme() == null ? "" : target.getScheme();
+                if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) return null;
+                if (!isForeignHost(target.getHost())) return null;
+                byte[] body = offlineHtml().getBytes(StandardCharsets.UTF_8);
+                Map<String, String> headers = new HashMap<>();
+                headers.put("Content-Type", "text/html; charset=utf-8");
+                headers.put("Cache-Control", "no-store");
+                return new WebResourceResponse("text/html", "utf-8", 200, "OK", headers, new ByteArrayInputStream(body));
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                installPatch(view);
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (pendingOffline && url != null && url.startsWith("about:blank")) {
+                    pendingOffline = false;
+                    view.loadDataWithBaseURL("https://cinerail.local/", offlineHtml(), "text/html", "UTF-8", null);
+                    return;
+                }
+                installPatch(view);
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (!request.isForMainFrame()) return;
-                view.post(() -> recover(request.getUrl().toString()));
+                if (request == null || !request.isForMainFrame()) return;
+                final boolean foreign = request.getUrl() != null && isForeignHost(request.getUrl().getHost());
+                view.post(() -> {
+                    if (webView == null) return;
+                    if (foreign) {
+                        String now = webView.getUrl();
+                        String host = hostOf(now);
+                        if (now != null && host != null && !isForeignHost(host) && !"about:blank".equals(now)) return;
+                    }
+                    showOffline();
+                });
             }
         });
+        installDocumentStart(webView);
         webView.loadUrl(pageUrl);
+    }
+
+    private void installDocumentStart(WebView view) {
+        try {
+            Class<?> feature = Class.forName("androidx.webkit.WebViewFeature");
+            Method supported = feature.getMethod("isFeatureSupported", String.class);
+            Object ok = supported.invoke(null, "DOCUMENT_START_SCRIPT");
+            if (!Boolean.TRUE.equals(ok)) return;
+            Class<?> compat = Class.forName("androidx.webkit.WebViewCompat");
+            Method add = compat.getMethod("addDocumentStartJavaScript", WebView.class, String.class, java.util.Set.class);
+            add.invoke(null, view, PATCH, Collections.singleton("*"));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void installPatch(WebView view) {
+        if (view == null) return;
+        view.evaluateJavascript(PATCH, null);
     }
 
     private void loadFallback() {
         if (!isPlayable(fallbackUrl) || webView == null) return;
-        triedFallback = true;
+        pendingOffline = false;
+        embedHost = hostOf(fallbackUrl);
         webView.loadUrl(fallbackUrl);
     }
 
-    private void recover(String failedUrl) {
-        if (webView == null) return;
-        if (!triedFallback && isPlayable(fallbackUrl) && failedUrl != null && !failedUrl.startsWith(fallbackUrl)) {
-            Toast.makeText(this, "Esse servidor recusou. Abrindo o áudio original.", Toast.LENGTH_LONG).show();
-            loadFallback();
-            return;
+    private void showOffline() {
+        if (webView == null || pendingOffline) return;
+        pendingOffline = true;
+        webView.stopLoading();
+        webView.loadUrl("about:blank");
+    }
+
+    private String offlineHtml() {
+        String next = isPlayable(fallbackUrl)
+            ? "Toca em Áudio original para assistir."
+            : "Volta e tenta de novo.";
+        return "<!DOCTYPE html><html><head><meta charset='utf-8'></head>"
+            + "<body style='margin:0;height:100vh;display:grid;place-items:center;background:#0c0b09;color:#f4efe6;font-family:sans-serif;text-align:center;padding:24px'>"
+            + "<p>O servidor do filme recusou a conexão.<br>" + next + "</p></body></html>";
+    }
+
+    private boolean isForeignHost(String host) {
+        if (host == null || embedHost == null || embedHost.isEmpty()) return false;
+        if ("cinerail.local".equalsIgnoreCase(host)) return false;
+        return !embedHost.equalsIgnoreCase(host);
+    }
+
+    private String hostOf(String url) {
+        if (url == null) return null;
+        try {
+            return Uri.parse(url).getHost();
+        } catch (Exception ignored) {
+            return null;
         }
-        String html = "<!DOCTYPE html><html><body style='margin:0;height:100vh;display:grid;place-items:center;background:#0c0b09;color:#f4efe6;font-family:sans-serif;text-align:center;padding:24px'>"
-            + "<p>O servidor do filme recusou a conexão.<br>Volta e tenta de novo, ou toca em Áudio original.</p></body></html>";
-        webView.loadDataWithBaseURL("https://cinerail.local/", html, "text/html", "UTF-8", null);
     }
 
     private boolean isPlayable(String url) {

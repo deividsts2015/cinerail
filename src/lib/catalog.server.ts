@@ -205,22 +205,29 @@ async function shelfSlice(shelf: Shelf, pages: number[]): Promise<ShelfSlice> {
 }
 
 export async function fetchHome(): Promise<HomeCatalog> {
-  const { fetchExtraPage } = await import("./sources.server");
-  const [movie, tv, anime, dorama, trend, classic] = await Promise.all([
+  const { fetchExtraPage, fetchSeriesTrend } = await import("./sources.server");
+  const [movie, tv, anime, dorama, trend, classic, series] = await Promise.all([
     shelfSlice("movie", [1, 2, 3]),
     shelfSlice("tv", [1, 2, 3]),
     shelfSlice("anime", [1, 2, 3]),
     shelfSlice("dorama", [1, 2, 3]),
     fetchExtraPage("trend", 1),
     fetchExtraPage("classic", 1),
+    fetchSeriesTrend(1).catch(() => EMPTY),
   ]);
+  const seen = new Set(tv.items.map((item) => item.id));
+  const extraSeries = series.items.filter((item) => item.id && !seen.has(item.id));
   return {
     spotlight: INITIAL_TITLE,
     shelves: {
       trend,
       classic,
       movie,
-      tv,
+      tv: {
+        ...tv,
+        items: [...tv.items, ...extraSeries],
+        total: tv.total + extraSeries.length,
+      },
       anime,
       dorama,
     },

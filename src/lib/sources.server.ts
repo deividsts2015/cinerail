@@ -162,6 +162,26 @@ export async function fetchClassic(page: number): Promise<CatalogPage> {
   });
 }
 
+export async function fetchSeriesTrend(page = 1): Promise<CatalogPage> {
+  const key = `series-trend|${page}`;
+  const hit = cached(key);
+  if (hit) return hit;
+  const skip = Math.max(0, page - 1) * 50;
+  const url = skip
+    ? `https://v3-cinemeta.strem.io/catalog/series/top/skip=${skip}.json`
+    : "https://v3-cinemeta.strem.io/catalog/series/top.json";
+  const data = (await readJson(url)) as { metas?: Meta[] };
+  const items = (data.metas ?? [])
+    .map((meta) => trendTitle(meta, true))
+    .filter((item): item is Title => item !== null && item.kind === "series");
+  return remember(key, {
+    items,
+    page,
+    totalPages: items.length >= 40 && page < 20 ? 20 : page,
+    total: items.length,
+  });
+}
+
 export async function fetchExtraPage(shelf: "trend" | "classic", page: number): Promise<CatalogPage> {
   try {
     return shelf === "trend" ? await fetchTrend(page) : await fetchClassic(page);
@@ -225,7 +245,7 @@ function closeness(name: string, query: string) {
 export function rankTitles(items: Title[], query: string) {
   const wanted = foldName(query);
   const seen = new Set<string>();
-  return items
+  const ranked = items
     .filter((item) => {
       const key = item.id.toLowerCase();
       if (seen.has(key)) return false;
@@ -236,7 +256,10 @@ export function rankTitles(items: Title[], query: string) {
       item,
       index,
       score: Math.min(closeness(foldName(item.title), wanted), closeness(foldName(item.original), wanted)),
-    }))
+    }));
+  const strong = ranked.some((row) => row.score <= 2);
+  return ranked
+    .filter((row) => !strong || row.score <= 3)
     .sort((a, b) => a.score - b.score || (a.score <= 2 ? a.item.year - b.item.year : a.index - b.index))
     .map(({ item }) => item);
 }
