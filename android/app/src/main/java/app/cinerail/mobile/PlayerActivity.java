@@ -28,10 +28,23 @@ public class PlayerActivity extends Activity {
     private static final String AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.200 Safari/537.36";
     private static final String PATCH =
-        "(function(){try{var p=HTMLFormElement.prototype;if(!p.submit||p.submit.__c)return;var s=p.submit;"
+        "(function(){"
+            + "try{var p=HTMLFormElement.prototype;if(p.submit&&!p.submit.__c){var s=p.submit;"
             + "var w=function(){var n=this.querySelectorAll('input[name=\"cf_client_mobile\"]');"
             + "for(var i=0;i<n.length;i++)n[i].value='';return s.apply(this,arguments)};"
-            + "w.__c=1;p.submit=w}catch(e){}})();";
+            + "w.__c=1;p.submit=w}}catch(e){}"
+            + "if(window.__railPick)return;window.__railPick=1;var clicks=0;"
+            + "function label(el){return ((el.innerText||el.textContent||el.getAttribute('aria-label')||'')+'').replace(/\\s+/g,' ').trim().toLowerCase();}"
+            + "function pick(){if(clicks>2||document.querySelector('video'))return;"
+            + "var sel=document.querySelector('select');"
+            + "if(sel&&sel.options&&sel.options.length>1&&!sel.__c){sel.__c=1;sel.selectedIndex=Math.min(1,sel.options.length-1);"
+            + "try{sel.dispatchEvent(new Event('change',{bubbles:true}));}catch(e){}clicks++;return;}"
+            + "var nodes=document.querySelectorAll('a,button,[role=\"button\"],li,div,span');"
+            + "for(var i=0;i<nodes.length;i++){var el=nodes[i];if(el.__c)continue;var t=label(el);"
+            + "if(!t||t.length>42||/copiar|telegram|legendado|compart|voltar|episod/.test(t))continue;"
+            + "if(t.indexOf('servidor')<0)continue;el.__c=1;clicks++;try{el.click();}catch(e){}return;}}"
+            + "var n=0;var timer=setInterval(function(){n++;pick();if(clicks>2||n>25)clearInterval(timer);},600);"
+            + "})();";
 
     private WebView webView;
     private String pageUrl = "";
@@ -88,7 +101,7 @@ public class PlayerActivity extends Activity {
                     public boolean shouldOverrideUrlLoading(WebView popup, WebResourceRequest request) {
                         Uri target = request == null ? null : request.getUrl();
                         String url = target == null ? "" : target.toString();
-                        if (isPlayable(url) && !isForeignHost(target.getHost())) view.loadUrl(url);
+                        if (isPlayable(url)) view.loadUrl(url);
                         popup.destroy();
                         return true;
                     }
@@ -108,22 +121,7 @@ public class PlayerActivity extends Activity {
                 boolean http = "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
                 if (!request.isForMainFrame()) return !http;
                 if (!http) return true;
-                if (!isForeignHost(target.getHost())) return false;
-                return true;
-            }
-
-            @Override
-            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                if (request == null || !request.isForMainFrame() || request.getUrl() == null) return null;
-                Uri target = request.getUrl();
-                String scheme = target.getScheme() == null ? "" : target.getScheme();
-                if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) return null;
-                if (!isForeignHost(target.getHost())) return null;
-                byte[] body = offlineHtml().getBytes(StandardCharsets.UTF_8);
-                Map<String, String> headers = new HashMap<>();
-                headers.put("Content-Type", "text/html; charset=utf-8");
-                headers.put("Cache-Control", "no-store");
-                return new WebResourceResponse("text/html", "utf-8", 200, "OK", headers, new ByteArrayInputStream(body));
+                return false;
             }
 
             @Override
