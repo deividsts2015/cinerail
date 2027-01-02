@@ -16,6 +16,9 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import java.util.Collections;
 
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.Method;
@@ -28,23 +31,10 @@ public class PlayerActivity extends Activity {
     private static final String AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.200 Safari/537.36";
     private static final String PATCH =
-        "(function(){"
-            + "try{var p=HTMLFormElement.prototype;if(p.submit&&!p.submit.__c){var s=p.submit;"
+        "(function(){try{var p=HTMLFormElement.prototype;if(p.submit&&!p.submit.__c){var s=p.submit;"
             + "var w=function(){var n=this.querySelectorAll('input[name=\"cf_client_mobile\"]');"
             + "for(var i=0;i<n.length;i++)n[i].value='';return s.apply(this,arguments)};"
-            + "w.__c=1;p.submit=w}}catch(e){}"
-            + "if(window.__railPick)return;window.__railPick=1;var clicks=0;"
-            + "function label(el){return ((el.innerText||el.textContent||el.getAttribute('aria-label')||'')+'').replace(/\\s+/g,' ').trim().toLowerCase();}"
-            + "function pick(){if(clicks>2||document.querySelector('video'))return;"
-            + "var sel=document.querySelector('select');"
-            + "if(sel&&sel.options&&sel.options.length>1&&!sel.__c){sel.__c=1;sel.selectedIndex=Math.min(1,sel.options.length-1);"
-            + "try{sel.dispatchEvent(new Event('change',{bubbles:true}));}catch(e){}clicks++;return;}"
-            + "var nodes=document.querySelectorAll('a,button,[role=\"button\"],li,div,span');"
-            + "for(var i=0;i<nodes.length;i++){var el=nodes[i];if(el.__c)continue;var t=label(el);"
-            + "if(!t||t.length>42||/copiar|telegram|legendado|compart|voltar|episod/.test(t))continue;"
-            + "if(t.indexOf('servidor')<0)continue;el.__c=1;clicks++;try{el.click();}catch(e){}return;}}"
-            + "var n=0;var timer=setInterval(function(){n++;pick();if(clicks>2||n>25)clearInterval(timer);},600);"
-            + "})();";
+            + "w.__c=1;p.submit=w}}catch(e){}})();";
 
     private WebView webView;
     private String pageUrl = "";
@@ -159,21 +149,15 @@ public class PlayerActivity extends Activity {
     }
 
     private void installDocumentStart(WebView view) {
-        try {
-            Class<?> feature = Class.forName("androidx.webkit.WebViewFeature");
-            Method supported = feature.getMethod("isFeatureSupported", String.class);
-            Object ok = supported.invoke(null, "DOCUMENT_START_SCRIPT");
-            if (!Boolean.TRUE.equals(ok)) return;
-            Class<?> compat = Class.forName("androidx.webkit.WebViewCompat");
-            Method add = compat.getMethod("addDocumentStartJavaScript", WebView.class, String.class, java.util.Set.class);
-            add.invoke(null, view, PATCH, Collections.singleton("*"));
-        } catch (Throwable ignored) {
+        PlayerAssist.install(view);
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(view, PATCH, Collections.singleton("*"));
         }
     }
 
     private void installPatch(WebView view) {
         if (view == null) return;
-        view.evaluateJavascript(PATCH, null);
+        view.evaluateJavascript(PATCH + PlayerAssist.JS, null);
     }
 
     private void loadFallback() {

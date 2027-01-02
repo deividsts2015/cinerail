@@ -24,6 +24,7 @@ public class MainActivity extends BridgeActivity {
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(webView, true);
+        PlayerAssist.install(webView);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             webView.setWebViewClient(new StayInAppClient(webView.getWebViewClient()));
