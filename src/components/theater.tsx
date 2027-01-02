@@ -8,12 +8,12 @@ function range(count: number) {
   return Array.from({ length: count }, (_, index) => index + 1);
 }
 
-async function watch(url: string) {
+async function watch(url: string, fallback: string) {
   try {
     const { Capacitor, registerPlugin } = await import("@capacitor/core");
     if (Capacitor.isNativePlatform()) {
-      const player = registerPlugin<{ open(options: { url: string }): Promise<void> }>("Player");
-      await player.open({ url });
+      const player = registerPlugin<{ open(options: { url: string; fallback?: string }): Promise<void> }>("Player");
+      await player.open({ url, fallback });
       return true;
     }
   } catch {
@@ -90,7 +90,8 @@ export function Theater({
           <button
             type="button"
             onClick={() => {
-              void watch(url).then((opened) => {
+              const fallback = canDub && audio === "dub" ? sessionUrl(title, season, episode, "original") : "";
+              void watch(url, fallback).then((opened) => {
                 if (!opened) setArmed(true);
               });
             }}

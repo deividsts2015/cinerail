@@ -17,6 +17,7 @@ public class PlayerPlugin extends Plugin {
         }
         Intent intent = new Intent(getContext(), PlayerActivity.class);
         intent.putExtra("url", url);
+        intent.putExtra("fallback", call.getString("fallback", ""));
         getActivity().startActivity(intent);
         call.resolve();
     }
